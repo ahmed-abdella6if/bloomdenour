@@ -1,0 +1,32 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "store",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
+      "port": 5173
+    },
+    {
+      "name": "backend-test",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "tests/local-backend.mjs",
+        "--demo"
+      ],
+      "port": 54321
+    },
+    {
+      "name": "store-test",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev:test"
+      ],
+      "port": 5174
+    }
+  ]
+}
