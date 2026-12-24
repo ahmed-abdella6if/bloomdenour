@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { useMutation } from '@tanstack/react-query'
 import { Menu, Search, ShoppingBag } from 'lucide-react'
-import { useQuote, useStore, type Settings } from '../lib/api'
+import { useFullSizeSoon, useQuote, useStore, type Settings } from '../lib/api'
 import { countOf, useCart } from '../lib/cart'
 import { explain, rpc } from '../lib/supabase'
 import { cx, safeUrl } from '../lib/util'
@@ -10,6 +10,8 @@ import { CartLines, TotalsList } from './CartParts'
 import { CloseButton, Dialog, Skeleton, Spinner } from './ui'
 
 const NAV = [['/shop/full-size', 'Full size'], ['/shop/travel-size', 'Travel size'], ['/bundles', 'Bundles']] as const
+
+export const Soon = ({ className }: { className?: string }) => <span className={cx('inline-block bg-petal px-2 py-0.5 font-sans text-xs font-medium whitespace-nowrap text-wine', className)}>Coming soon</span>
 
 function CartDrawer() {
   const { open, setOpen, lines } = useCart()
@@ -49,6 +51,7 @@ function CartDrawer() {
 function Header({ s }: { s?: Settings }) {
   const { lines, setOpen } = useCart()
   const [menu, setMenu] = useState(false)
+  const soon = useFullSizeSoon()
   const n = countOf(lines)
   const icon = 'relative grid size-11 place-items-center text-wine transition-colors hover:text-wine-deep'
   return (
@@ -57,7 +60,7 @@ function Header({ s }: { s?: Settings }) {
       <header className="sticky top-0 z-40 border-b border-line bg-blush/95 backdrop-blur-sm">
         <div className="wrap grid h-[4.5rem] grid-cols-[1fr_auto_1fr] items-center">
           <nav aria-label="Main" className="hidden gap-8 md:flex">
-            {NAV.map(([to, label]) => <NavLink key={to} to={to} className={({ isActive }) => cx('border-b py-1.5 transition-colors hover:border-wine', isActive ? 'border-wine text-wine' : 'border-transparent')}>{label}</NavLink>)}
+            {NAV.map(([to, label]) => <NavLink key={to} to={to} className={({ isActive }) => cx('border-b py-1.5 transition-colors hover:border-wine', isActive ? 'border-wine text-wine' : 'border-transparent')}>{label}{soon && to === '/shop/full-size' && <Soon className="ml-2" />}</NavLink>)}
           </nav>
           <button className={cx(icon, '-ml-3 md:hidden')} aria-label="Open menu" onClick={() => setMenu(true)}><Menu size={23} /></button>
           <Link to="/" aria-label={`${s?.store_name ?? 'Bloom de Nour'} home`} className="px-2">
@@ -76,7 +79,7 @@ function Header({ s }: { s?: Settings }) {
         <div className="flex h-full flex-col p-6">
           <div className="flex justify-end"><CloseButton onClick={() => setMenu(false)} label="Close menu" /></div>
           <nav aria-label="Mobile" className="mt-4 flex flex-col">
-            {[...NAV, ['/shop', 'All perfumes'] as const].map(([to, label]) => <Link key={to} to={to} onClick={() => setMenu(false)} className="border-b border-line py-4 font-display text-2xl text-wine">{label}</Link>)}
+            {[...NAV, ['/shop', 'All perfumes'] as const].map(([to, label]) => <Link key={to} to={to} onClick={() => setMenu(false)} className="border-b border-line py-4 font-display text-2xl text-wine">{label}{soon && to === '/shop/full-size' && <Soon className="ml-3 align-middle" />}</Link>)}
           </nav>
           <img src="/logo.webp" alt="" width={180} className="mt-auto self-center opacity-90" />
         </div>

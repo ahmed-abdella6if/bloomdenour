@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { NavLink, useParams, useSearchParams } from 'react-router-dom'
+import { Link, NavLink, useParams, useSearchParams } from 'react-router-dom'
 import { Search } from 'lucide-react'
-import { useCatalog, type Category, type Product } from '../lib/api'
+import { useCatalog, useFullSizeSoon, type Category, type Product } from '../lib/api'
 import { cx, useSeo } from '../lib/util'
 import { GridSkeleton, ProductGrid } from '../components/cards'
+import { NewsletterForm, Soon } from '../components/Layout'
 import { LoadError } from '../components/ui'
 import NotFound from './NotFound'
 
@@ -20,7 +21,7 @@ export default function Shop() {
   const { size } = useParams()
   const category: Category | undefined = size === 'full-size' ? 'full_size' : size === 'travel-size' ? 'travel_size' : undefined
   const [params, setParams] = useSearchParams()
-  const q = useCatalog()
+  const q = useCatalog(), soon = useFullSizeSoon()
   const input = useRef<HTMLInputElement>(null)
   const text = params.get('q') ?? '', sort = SORTS[params.get('sort') ?? ''] ? params.get('sort')! : 'new'
   const flags = { sale: params.has('sale'), new: params.has('new'), stock: params.has('stock') }
@@ -44,9 +45,14 @@ export default function Shop() {
     <div className="wrap pt-10 pb-24 md:pt-14">
       <h1 className="text-5xl md:text-7xl">{title}</h1>
       {category && <p className="mt-3 text-lg text-soft">{TEXT[category][1]}</p>}
-      <nav aria-label="Bottle size" className="mt-8 flex gap-7 border-b border-rose">
-        {[['/shop', 'All'], ['/shop/full-size', 'Full size'], ['/shop/travel-size', 'Travel size 30ml']].map(([to, l]) => <NavLink end key={to} to={to} className={({ isActive }) => cx('-mb-px border-b-2 py-3', isActive ? 'border-wine font-medium text-wine' : 'border-transparent hover:border-rose')}>{l}</NavLink>)}
+      <nav aria-label="Bottle size" className="mt-8 flex gap-5 border-b border-rose whitespace-nowrap md:gap-7">
+        {[['/shop', 'All'], ['/shop/full-size', 'Full size'], ['/shop/travel-size', 'Travel size']].map(([to, l]) => <NavLink end key={to} to={to} className={({ isActive }) => cx('-mb-px border-b-2 py-3', isActive ? 'border-wine font-medium text-wine' : 'border-transparent hover:border-rose')}>{l}{soon && to === '/shop/full-size' && <Soon className="ml-2" />}</NavLink>)}
       </nav>
+      {category === 'full_size' && soon ? (
+        <div className="py-16 md:py-24"><h2 className="text-3xl md:text-4xl">Coming soon</h2>
+          <p className="mt-3 mb-7 max-w-md text-soft">Our full size bottles are not on sale yet. Leave your email and we will write when they are.</p><NewsletterForm />
+          <Link to="/shop/travel-size" className="link mt-8 inline-flex min-h-11 items-center">Shop travel size, 30ml</Link></div>
+      ) : <>
       <div className="mt-6 mb-12 flex flex-col gap-3 lg:flex-row lg:items-center">
         <div className="relative lg:w-80"><Search size={18} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-soft" />
           <input ref={input} type="search" aria-label="Search perfumes" placeholder="Search perfumes" value={text} onChange={(e) => set('q', e.target.value)} className="field pl-11" /></div>
@@ -60,6 +66,7 @@ export default function Shop() {
       ) : category ? <ProductGrid products={list} eager /> : (
         (['full_size', 'travel_size'] as const).map((c) => { const part = list.filter((p) => p.category === c); return part.length > 0 && <section key={c} className="mb-20"><h2 className="mb-8 text-3xl">{TEXT[c][0]}</h2><ProductGrid products={part} eager /></section> })
       )}
+      </>}
     </div>
   )
 }

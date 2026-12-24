@@ -1,10 +1,10 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { useCatalog, useStore, type Catalog, type Category, type Section, type Store } from '../lib/api'
+import { useCatalog, useFullSizeSoon, useStore, type Catalog, type Category, type Section, type Store } from '../lib/api'
 import { categoryPath, cx, safeUrl, useSeo } from '../lib/util'
 import { Bottle, Magnolia } from '../components/Art'
 import { BundleCard, ProductCard, ProductGrid } from '../components/cards'
-import { NewsletterForm, socialLinks } from '../components/Layout'
+import { NewsletterForm, socialLinks, Soon } from '../components/Layout'
 import { LoadError, Skeleton } from '../components/ui'
 
 /** Links typed by the shop owner may point inside the shop or to another site. */
@@ -43,12 +43,14 @@ function Hero({ s }: { s: Section }) {
 }
 
 function Categories({ s }: { s: Section }) {
+  const soon = useFullSizeSoon()
   const panel = (c: Category, title: string) => {
     const image = s.content[`${c}_image`], full = c === 'full_size'
     return (
       <Link to={categoryPath(c)} className={cx('group relative flex min-h-[21rem] flex-col justify-end overflow-hidden p-7 md:min-h-[30rem] md:p-10', full ? 'bg-wine text-white' : 'bg-rose text-ink')}>
         {image ? <><img src={image} alt="" loading="lazy" className="absolute inset-0 size-full object-cover transition-transform duration-700 ease-out-soft group-hover:scale-[1.03]" /><span className="absolute inset-0 bg-ink/45" /></>
           : <Bottle kind={c} className={cx('absolute right-[8%] bottom-0 h-[82%] transition-transform duration-700 ease-out-soft group-hover:-translate-y-2', full ? 'text-rose' : 'text-wine')} />}
+        {full && soon && <Soon className="relative mb-3 self-start !text-sm" />}
         <span className={cx('relative font-display text-4xl md:text-5xl', image ? 'text-white' : !full && 'text-wine')}>{title}</span>
         <span className={cx('relative mt-2 max-w-[13rem]', image && 'text-white')} dir="auto">{s.content[`${c}_text`]}</span>
       </Link>

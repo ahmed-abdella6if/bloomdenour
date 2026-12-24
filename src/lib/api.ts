@@ -44,6 +44,12 @@ export type PublicOrder = Totals & {
 export const useStore = () => useQuery({ queryKey: ['store'], queryFn: () => rpc<Store>('get_store'), staleTime: 60_000 })
 export const useCatalog = () => useQuery({ queryKey: ['catalog'], queryFn: () => rpc<Catalog>('get_catalog'), staleTime: 30_000 })
 
+/** True once we know that no full size perfume is on sale. Clears itself when one is added. */
+export function useFullSizeSoon() {
+  const { data } = useCatalog()
+  return Boolean(data && !data.products.some((p) => p.category === 'full_size'))
+}
+
 /** Every amount shown in the cart comes from the server, never from the browser. */
 export function useQuote() {
   const { lines, coupon } = useCart()
