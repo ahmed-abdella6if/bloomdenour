@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Settings as S } from '../lib/api'
 import { supabase } from '../lib/supabase'
 import { Skeleton, Spinner } from '../components/ui'
-import { Fields, Page, Panel, useAction, useRows, type F } from './kit'
+import { Fields, Page, Panel, stillUploading, useAction, useRows, type F } from './kit'
 
 const GROUPS: [string, F[]][] = [
   ['Store', [{ name: 'store_name', label: 'Store name', required: true }, { name: 'tagline', label: 'Tagline' }, { name: 'logo_url', label: 'Logo', type: 'image', hint: 'Replaces the logo in the header. Use a transparent PNG or WebP.' }, { name: 'announcement', label: 'Announcement bar', wide: true, hint: 'Shown at the top of every page. Leave empty to hide it.' }, { name: 'seo_description', label: 'Description for search engines', type: 'area' }]],
@@ -16,6 +16,6 @@ export default function Settings() {
   useEffect(() => { if (row && !d) setD(row) }, [row, d])
   const save = useAction((s: S) => { const { id, ...rest } = s; return supabase.from('store_settings').update({ ...rest, updated_at: new Date().toISOString() }).eq('id', id) }, 'Settings saved')
   if (!d) return <Page title="Settings"><Skeleton className="h-96" /></Page>
-  return <Page title="Settings"><form className="max-w-4xl space-y-6" onSubmit={(e) => { e.preventDefault(); save.mutate(d) }}>{GROUPS.map(([t, f]) => <Panel key={t} title={t}><Fields fields={f} value={d} onChange={setD} /></Panel>)}
+  return <Page title="Settings"><form className="max-w-4xl space-y-6" onSubmit={(e) => { e.preventDefault(); if (!stillUploading(e.currentTarget)) save.mutate(d) }}>{GROUPS.map(([t, f]) => <Panel key={t} title={t}><Fields fields={f} value={d} onChange={setD} /></Panel>)}
     <div className="sticky bottom-0 border-t border-line bg-blush py-4"><button className="btn-wine" disabled={save.isPending}>{save.isPending ? <Spinner /> : 'Save settings'}</button></div></form></Page>
 }

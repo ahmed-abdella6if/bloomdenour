@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ImagePlus, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { Status } from '../lib/api'
 import { explain, supabase } from '../lib/supabase'
+import { compressImage, fileSize } from '../lib/image'
 import { cx, newId } from '../lib/util'
 import { CloseButton, Dialog, Field, Skeleton, Spinner, toast } from '../components/ui'
 
@@ -10,6 +11,12 @@ export const useRows = <T,>(table: string, order: string, ascending = false) => 
   queryKey: ['admin', table, order],
   queryFn: async () => { const { data, error } = await supabase.from(table).select('*').order(order, { ascending }); if (error) throw error; return data as T[] },
 })
+/** Saving while a picture is still on its way would lose it. */
+export function stillUploading(form: HTMLFormElement) {
+  const yes = Boolean(form.querySelector('[data-uploading]'))
+  if (yes) toast('Wait for the pictures to finish uploading, then save.', true)
+  return yes
+}
 /** Runs a change, tells the user how it went, and refreshes everything that may show it. */
 export function useAction<V>(fn: (v: V) => PromiseLike<{ error: unknown } | unknown>, done?: string, after?: () => void) {
   const qc = useQueryClient()
@@ -61,7 +68,7 @@ export function Confirm({ open, title, text, action, onYes, onNo, busy }: { open
 export function FormDialog({ title, open, onClose, onSave, busy, children }: { title: string; open: boolean; onClose: () => void; onSave: () => void; busy: boolean; children: ReactNode }) {
   return (
     <Dialog open={open} onClose={onClose} label={title} sticky>
-      <form onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); onSave() }}>
+      <form onSubmit={(e) => { e.preventDefault(); e.stopPropagation(); if (!stillUploading(e.currentTarget)) onSave() }}>
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-blush px-6 py-3"><h2 className="text-2xl">{title}</h2><CloseButton onClick={onClose} /></div>
         <div className="space-y-6 p-6">{children}</div>
         <div className="sticky bottom-0 z-10 flex justify-end gap-3 border-t border-line bg-blush px-6 py-4"><button type="button" className="btn-line" onClick={onClose}>Cancel</button><button className="btn-wine" disabled={busy}>{busy ? <Spinner /> : 'Save'}</button></div>
@@ -74,44 +81,45 @@ export const Check = ({ label, hint, checked, onChange }: { label: string; hint?
   <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2"><input type="checkbox" className="mt-0.5 size-5 shrink-0 accent-wine" checked={checked} onChange={(e) => onChange(e.target.checked)} /><span>{label}{hint && <span className="block text-sm text-soft">{hint}</span>}</span></label>
 )
 
-/** Shrinks and converts any picture to WebP in the browser before uploading it. */
-export async function uploadImage(file: File, folder: string) {
-  if (!/^image\/(png|jpe?g|webp|avif)$/.test(file.type)) throw new Error('Please choose a JPG, PNG or WebP picture.')
-  const bmp = await createImageBitmap(file).catch(() => { throw new Error('This picture could not be read.') })
-  const k = Math.min(1, 1800 / Math.max(bmp.width, bmp.height))
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.round(bmp.width * k); canvas.height = Math.round(bmp.height * k)
-  canvas.getContext('2d')!.drawImage(bmp, 0, 0, canvas.width, canvas.height)
-  let blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/webp', 0.86))
-  // Safari cannot write WebP and returns PNG instead; JPEG is far smaller for photos
-  if (blob?.type !== 'image/webp') blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/jpeg', 0.88))
-  if (!blob) throw new Error('This picture could not be converted.')
-  const path = `${folder}/${newId()}.${blob.type === 'image/webp' ? 'webp' : 'jpg'}`
+async function uploadImage(file: File, folder: string) {
+  const { blob, ext } = await compressImage(file)
+  const path = `${folder}/${newId()}.${ext}`
   const { error } = await supabase.storage.from('media').upload(path, blob, { contentType: blob.type, cacheControl: '31536000' })
   if (error) throw error
-  return supabase.storage.from('media').getPublicUrl(path).data.publicUrl
+  return { url: supabase.storage.from('media').getPublicUrl(path).data.publicUrl, size: blob.size }
 }
 
 export function Images({ value, onChange, folder, max = 10, label }: { value: string[]; onChange: (v: string[]) => void; folder: string; max?: number; label: string }) {
-  const [busy, setBusy] = useState(false)
-  async function add(files: FileList | null) {
-    if (!files?.length) return
-    setBusy(true)
-    const urls: string[] = []
-    try { for (const f of [...files].slice(0, max === 1 ? 1 : max - value.length)) urls.push(await uploadImage(f, folder)) } catch (e) { toast(explain(e), true) }
-    if (urls.length) onChange(max === 1 ? urls : [...value, ...urls])
-    setBusy(false)
+  const [step, setStep] = useState('')
+  const busy = Boolean(step)
+  async function add(list: FileList | null) {
+    // copy first: clearing the input empties the live list
+    const files = [...(list ?? [])], room = max === 1 ? 1 : max - value.length
+    if (!files.length) return
+    if (files.length > room) toast(`Only the first ${room} ${room === 1 ? 'picture' : 'pictures'} will be added.`, true)
+    const batch = files.slice(0, room), urls: string[] = []
+    let before = 0, after = 0
+    // one at a time, so a phone does not run out of memory on big photos
+    for (const [i, f] of batch.entries()) {
+      setStep(batch.length > 1 ? `${i + 1} of ${batch.length}` : 'Uploading')
+      try { const r = await uploadImage(f, folder); urls.push(r.url); before += f.size; after += r.size } catch (e) { toast(explain(e), true) }
+    }
+    if (urls.length) {
+      onChange(max === 1 ? urls : [...value, ...urls])
+      toast(`${urls.length === 1 ? 'Picture' : `${urls.length} pictures`} uploaded${after < before ? `, reduced from ${fileSize(before)} to ${fileSize(after)}` : ''}`)
+    }
+    setStep('')
   }
   return (
-    <fieldset><legend className="mb-1.5 text-[0.92rem] font-medium">{label}</legend>
+    <fieldset data-uploading={busy || undefined}><legend className="mb-1.5 text-[0.92rem] font-medium">{label}</legend>
       <div className="flex flex-wrap gap-3">
         {value.map((src, i) => (
           <div key={src} className="w-28"><img src={src} alt={`Picture ${i + 1}`} className="aspect-[4/5] w-full bg-petal object-cover" />
             <div className="flex justify-between text-sm">{max > 1 && (i === 0 ? <span className="py-2 text-soft">Main</span> : <button type="button" className="py-2 text-wine underline" onClick={() => onChange([src, ...value.filter((x) => x !== src)])}>Make main</button>)}
               <button type="button" aria-label={`Remove picture ${i + 1}`} className="ml-auto p-2 text-wine" onClick={() => onChange(value.filter((x) => x !== src))}><Trash2 size={16} /></button></div></div>))}
         {(value.length < max || max === 1) && <label className={cx('grid aspect-[4/5] w-28 cursor-pointer place-items-center border border-dashed border-bloom bg-white text-center text-sm text-wine focus-within:outline-2 focus-within:outline-wine hover:bg-petal/40', busy && 'pointer-events-none')}>
-          {busy ? <Spinner /> : <span className="flex flex-col items-center gap-1.5"><ImagePlus size={20} />{max === 1 && value.length ? 'Replace' : 'Upload'}</span>}
-          <input type="file" accept="image/png,image/jpeg,image/webp" multiple={max > 1} className="sr-only" onChange={(e) => { void add(e.target.files); e.target.value = '' }} /></label>}
+          {busy ? <span role="status" className="flex flex-col items-center gap-1.5"><Spinner />{step}</span> : <span className="flex flex-col items-center gap-1.5"><ImagePlus size={20} />{max === 1 && value.length ? 'Replace' : 'Upload'}</span>}
+          <input type="file" accept="image/png,image/jpeg,image/webp" multiple={max > 1} disabled={busy} className="sr-only" onChange={(e) => { void add(e.target.files); e.target.value = '' }} /></label>}
       </div>
     </fieldset>
   )
