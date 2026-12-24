@@ -12,8 +12,8 @@
   --color-ink: #3b1019;
   --color-soft: #7c4753;
   --color-line: #ecd0d3;
-  --font-display: 'Gilda Display', 'Noto Naskh Arabic', Georgia, serif;
-  --font-sans: 'Figtree Variable', 'Segoe UI', 'Noto Sans Arabic', Tahoma, sans-serif;
+  --font-display: 'Gilda Display', 'El Messiri Variable', Georgia, serif;
+  --font-sans: 'Figtree Variable', 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, sans-serif;
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -23,6 +23,8 @@
   h1, h2, h3 { @apply font-display font-normal text-balance; }
   h1, h2 { @apply text-wine; }
   p { text-wrap: pretty; }
+  /* a Latin name on an Arabic page still lines up with the Arabic around it */
+  [dir='rtl'] [dir='auto'] { text-align: right; }
   button, [role='button'], summary { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
   :focus-visible { outline: 2px solid var(--color-wine); outline-offset: 3px; }
@@ -35,12 +37,13 @@
 
 @utility wrap { @apply mx-auto w-full max-w-[1320px] px-5 md:px-10; }
 /* The one swept corner echoes the stroke that crosses the B in the logo */
-@utility swept { border-radius: 3px clamp(3rem, 7vw, 5.5rem) 3px 3px; }
+@utility swept { border-radius: 3px clamp(3rem, 7vw, 5.5rem) 3px 3px; [dir='rtl'] & { border-radius: clamp(3rem, 7vw, 5.5rem) 3px 3px 3px; } }
 @utility num { font-variant-numeric: tabular-nums; }
 
 @utility btn {
   @apply inline-flex min-h-12 items-center justify-center gap-2 px-7 text-[0.95rem] font-medium transition-colors duration-200 disabled:opacity-45;
   border-radius: 2px 1.1rem 2px 2px;
+  [dir='rtl'] & { border-radius: 1.1rem 2px 2px 2px; }
 }
 @utility btn-wine { @apply btn bg-wine text-white not-disabled:hover:bg-wine-deep; }
 @utility btn-line { @apply btn border border-wine text-wine not-disabled:hover:bg-wine not-disabled:hover:text-white; }
@@ -51,6 +54,9 @@
   &[aria-invalid='true'] { border-color: var(--color-wine); background: #fff7f7; }
 }
 @utility link { @apply text-wine underline decoration-rose decoration-1 underline-offset-[6px] transition-colors hover:decoration-wine; }
+
+/* Arabic letters rise and drop further than Latin ones */
+[dir='rtl'] :is(h1, h2, h3) { line-height: 1.35; }
 
 @keyframes fade { from { opacity: 0; } }
 @keyframes slide-in { from { transform: translateX(100%); } }

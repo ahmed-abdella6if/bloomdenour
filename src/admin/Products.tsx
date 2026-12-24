@@ -2,17 +2,18 @@ import { useState } from 'react'
 import { Plus } from 'lucide-react'
 import type { Category } from '../lib/api'
 import { rpc, supabase } from '../lib/supabase'
+import { fold } from '../lib/i18n'
 import { money, sizeLabel, slugify } from '../lib/util'
 import { Picture } from '../components/Art'
 import { toast } from '../components/ui'
 import { Check, Confirm, Fields, FormDialog, Images, Page, RowActions, Rows, Tag, useAction, useRows } from './kit'
 
 export type AdminProduct = {
-  id: string; slug: string; name: string; description: string; category: Category; size_ml: number | null; price: number; sale_price: number | null; sale_active: boolean; sale_starts_at: string | null; sale_ends_at: string | null
+  id: string; slug: string; name: string; description: string; ar: Record<string, string>; category: Category; size_ml: number | null; price: number; sale_price: number | null; sale_active: boolean; sale_starts_at: string | null; sale_ends_at: string | null
   stock: number; is_active: boolean; is_featured: boolean; is_new: boolean; is_best_seller: boolean; images: string[]; on_sale: boolean; current_price: number; discount_percent: number
 }
 type Draft = Partial<AdminProduct> & { stock_was?: number }
-const BLANK: Draft = { name: '', slug: '', description: '', category: 'full_size', size_ml: null, sale_active: false, is_active: true, is_featured: false, is_new: false, is_best_seller: false, stock: 0, images: [] }
+const BLANK: Draft = { name: '', slug: '', description: '', ar: {}, category: 'full_size', size_ml: null, sale_active: false, is_active: true, is_featured: false, is_new: false, is_best_seller: false, stock: 0, images: [] }
 
 export default function Products() {
   const q = useRows<AdminProduct>('product_details', 'created_at')
@@ -20,7 +21,7 @@ export default function Products() {
   const [d, setD] = useState<Draft | null>(null), [del, setDel] = useState<AdminProduct | null>(null)
   const save = useAction((p: Draft) => rpc('save_product', { p }), 'Perfume saved', () => setD(null))
   const remove = useAction((id: string) => supabase.from('products').delete().eq('id', id), 'Perfume deleted', () => setDel(null))
-  const rows = q.data?.filter((p) => (!cat || p.category === cat) && p.name.toLowerCase().includes(text.toLowerCase().trim()))
+  const rows = q.data?.filter((p) => (!cat || p.category === cat) && fold(p.name + ' ' + (p.ar.name ?? '')).includes(fold(text.trim())))
   function submit() {
     const p = { ...d!, name: d!.name!.trim(), slug: slugify(d!.slug || d!.name!) }
     if (p.sale_active && !p.sale_price) return toast('Enter a sale price, or switch the discount off.', true)
@@ -43,7 +44,7 @@ export default function Products() {
       </Rows>
       <FormDialog title={d?.id ? 'Edit perfume' : 'Add perfume'} open={Boolean(d)} onClose={() => setD(null)} onSave={submit} busy={save.isPending}>
         {d && <>
-          {part([{ name: 'name', label: 'Name', required: true, wide: true }, { name: 'description', label: 'Description', type: 'area' }])}
+          {part([{ name: 'name', label: 'Name', required: true, ar: true }, { name: 'description', label: 'Description', type: 'area', ar: true }])}
           <Images label="Pictures" folder="products" value={d.images ?? []} onChange={(images) => setD((x) => x && { ...x, images })} />
           <div className="grid gap-5 sm:grid-cols-2">
             <div><label htmlFor="cat" className="mb-1.5 block text-[0.92rem] font-medium">Category</label><select id="cat" className="field" value={d.category} onChange={(e) => { const category = e.target.value as Category; setD({ ...d, category, size_ml: category === 'travel_size' ? 30 : null }) }}><option value="full_size">Full size</option><option value="travel_size">Travel size (30ml)</option></select></div>

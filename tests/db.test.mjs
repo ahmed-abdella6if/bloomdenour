@@ -197,6 +197,16 @@ await test('public order page leaks no contact details; catalog has no hidden pe
   assert.ok(o.items.length === 1 && !('phone' in o) && !('address' in o) && !('customer_name' in o))
 })
 
+console.log('Arabic')
+await test('Arabic text is stored, served, and kept when an older form does not send it', async () => {
+  const p = await prod({ name: 'Two tongues', ar: { name: 'بلغتين' } }), b = await bun({ ar: { name: 'باقة' }, items: [{ product_id: p, quantity: 1 }] })
+  await prod({ id: p, name: 'Two tongues', stock_was: 10 })
+  const cat = (await anon('select public.get_catalog() as r'))[0].r, bb = cat.bundles.find(x => x.id === b)
+  assert.deepEqual([cat.products.find(x => x.id === p).ar.name, bb.ar.name, bb.items[0].ar.name], ['بلغتين', 'باقة', 'بلغتين'])
+  const st = (await anon('select public.get_store() as r'))[0].r
+  assert.ok(st.settings.ar.about.length > 200 && st.sections.every(x => x.key === 'banners' || x.ar.title))
+})
+
 console.log('Dashboard')
 await test('overview totals match the tables, chart covers every day', async () => {
   const o = await admin('admin_overview', 30)

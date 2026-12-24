@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ImagePlus, Pencil, Plus, Trash2 } from 'lucide-react'
 import type { Status } from '../lib/api'
+import type { Ar } from '../lib/i18n'
 import { explain, supabase } from '../lib/supabase'
 import { compressImage, fileSize } from '../lib/image'
 import { cx, newId } from '../lib/util'
@@ -126,23 +127,29 @@ export function Images({ value, onChange, folder, max = 10, label }: { value: st
 }
 
 const toLocal = (iso: unknown) => { if (!iso) return ''; const d = new Date(String(iso)); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16) }
-export type F = { name: string; label: string; hint?: string; type?: 'text' | 'area' | 'number' | 'int' | 'money' | 'date' | 'image' | 'check' | 'select' | 'email' | 'url'; required?: boolean; options?: [string, string][]; wide?: boolean; min?: number; max?: number; folder?: string }
+export type F = { name: string; label: string; hint?: string; type?: 'text' | 'area' | 'number' | 'int' | 'money' | 'date' | 'image' | 'check' | 'select' | 'email' | 'url'; required?: boolean; options?: [string, string][]; wide?: boolean; min?: number; max?: number; folder?: string; rows?: number; ar?: boolean }
 type Rec = Record<string, unknown>
 
-/** Draws a form from a list of field descriptions. Empty numbers, dates and pictures become null. */
-export function Fields<T extends object>({ fields, value, onChange }: { fields: F[]; value: T; onChange: (v: T) => void }) {
-  const v = value as Rec
+/** Draws a form from a list of field descriptions. Empty numbers, dates and pictures become null.
+ *  A field marked "ar" is drawn twice: Arabic, kept in the row's "ar" object, then English. */
+export function Fields<T extends object>({ fields, value, onChange, ar, onAr }: { fields: F[]; value: T; onChange: (v: T) => void; ar?: Ar; onAr?: (v: Ar) => void }) {
+  const v = value as Rec, arabic = ar ?? (v.ar as Ar | undefined) ?? {}
+  const setArabic = (k: string, x: string) => { const next = { ...arabic, [k]: x }; if (onAr) onAr(next); else onChange({ ...value, ar: next } as T) }
   const set = (k: string, x: unknown) => onChange({ ...value, [k]: x } as T)
   return (
     <div className="grid gap-5 sm:grid-cols-2">
-      {fields.map((f) => {
+      {fields.flatMap((f): (F & { arabic?: boolean })[] => (f.ar ? [{ ...f, label: `${f.label} in Arabic`, required: false, hint: 'Empty means the English text is shown', arabic: true }, { ...f, label: `${f.label} in English` }] : [f])).map((f) => {
+        if (f.arabic) {
+          const p = { dir: 'rtl', lang: 'ar', className: 'field', value: arabic[f.name] ?? '', onChange: (e: { target: { value: string } }) => setArabic(f.name, e.target.value) }
+          return <Field key={f.name + '-ar'} label={f.label} hint={f.hint} className={f.wide || f.type === 'area' ? 'sm:col-span-2' : undefined}>{(a) => (f.type === 'area' ? <textarea {...a} {...p} rows={f.rows ?? 4} /> : <input {...a} {...p} type="text" />)}</Field>
+        }
         const val = v[f.name], wide = f.wide || f.type === 'area' || f.type === 'image' ? 'sm:col-span-2' : undefined
         if (f.type === 'check') return <div key={f.name} className={wide}><Check label={f.label} hint={f.hint} checked={Boolean(val)} onChange={(x) => set(f.name, x)} /></div>
         if (f.type === 'image') return <div key={f.name} className={wide}><Images label={f.label} max={1} folder={f.folder ?? 'site'} value={val ? [String(val)] : []} onChange={(x) => set(f.name, x[0] ?? null)} />{f.hint && <p className="mt-1 text-sm text-soft">{f.hint}</p>}</div>
         const num = f.type === 'number' || f.type === 'money' || f.type === 'int'
         return (
           <Field key={f.name} label={f.label} hint={f.hint} className={wide}>{(p) =>
-            f.type === 'area' ? <textarea {...p} rows={4} dir="auto" className="field" required={f.required} value={String(val ?? '')} onChange={(e) => set(f.name, e.target.value)} />
+            f.type === 'area' ? <textarea {...p} rows={f.rows ?? 4} dir="auto" className="field" required={f.required} value={String(val ?? '')} onChange={(e) => set(f.name, e.target.value)} />
               : f.type === 'select' ? <select {...p} className="field" value={String(val ?? '')} onChange={(e) => set(f.name, e.target.value)}>{f.options!.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
               : f.type === 'date' ? <input {...p} type="datetime-local" className="field" value={toLocal(val)} onChange={(e) => set(f.name, e.target.value ? new Date(e.target.value).toISOString() : null)} />
               : num ? <input {...p} type="number" inputMode={f.type === 'int' ? 'numeric' : 'decimal'} step={f.type === 'int' ? 1 : 0.01} min={f.min ?? 0} max={f.max} className="field num" required={f.required} value={val === null || val === undefined ? '' : String(val)} onChange={(e) => set(f.name, e.target.value === '' ? null : Number(e.target.value))} />
@@ -158,7 +165,7 @@ export function SimpleList<T extends { id: string; sort: number }>({ table, titl
   const q = useRows<T>(table, 'sort', true)
   const [edit, setEdit] = useState<Partial<T> | null>(null)
   const [del, setDel] = useState<T | null>(null)
-  const save = useAction((r: Partial<T>) => { const row = Object.fromEntries(['sort', ...fields.map((f) => f.name)].map((k) => [k, (r as Rec)[k]])); row.sort ??= 0; return r.id ? supabase.from(table).update(row).eq('id', r.id) : supabase.from(table).insert(row) }, 'Saved', () => setEdit(null))
+  const save = useAction((r: Partial<T>) => { const row = Object.fromEntries(['sort', ...(fields.some((f) => f.ar) ? ['ar'] : []), ...fields.map((f) => f.name)].map((k) => [k, (r as Rec)[k]])); row.sort ??= 0; return r.id ? supabase.from(table).update(row).eq('id', r.id) : supabase.from(table).insert(row) }, 'Saved', () => setEdit(null))
   const remove = useAction((id: string) => supabase.from(table).delete().eq('id', id), 'Deleted', () => setDel(null))
   const missing = edit && fields.find((f) => f.required && f.type === 'image' && !(edit as Rec)[f.name])
   return (

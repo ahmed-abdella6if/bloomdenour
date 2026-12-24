@@ -8,7 +8,7 @@ import { Quantity, toast } from '../components/ui'
 import { Confirm, Fields, FormDialog, Page, RowActions, Rows, Tag, useAction, useRows, type F } from './kit'
 import type { AdminProduct } from './Products'
 
-export type AdminBundle = { id: string; slug: string; name: string; description: string; image_url: string | null; price: number; stock: number | null; is_active: boolean; is_featured: boolean; starts_at: string | null; ends_at: string | null; items: BundleItem[]; original_total: number; is_live: boolean; available: number }
+export type AdminBundle = { id: string; slug: string; name: string; description: string; ar: Record<string, string>; image_url: string | null; price: number; stock: number | null; is_active: boolean; is_featured: boolean; starts_at: string | null; ends_at: string | null; items: BundleItem[]; original_total: number; is_live: boolean; available: number }
 type Pick = { product_id: string; quantity: number }
 type Draft = Partial<Omit<AdminBundle, 'items'>> & { items: Pick[]; stock_was?: number | null }
 
@@ -29,7 +29,7 @@ export default function Bundles() {
   const part = (fields: F[]) => <Fields fields={fields} value={d!} onChange={(v) => setD(v as Draft)} />
   const open = (x: Draft) => { setFind(''); setD(x) }
   return (
-    <Page title="Bundles" action={<button className="btn-wine" onClick={() => open({ name: '', slug: '', description: '', image_url: null, stock: null, is_active: true, is_featured: false, items: [] })}><Plus size={18} />Create bundle</button>}>
+    <Page title="Bundles" action={<button className="btn-wine" onClick={() => open({ name: '', slug: '', description: '', ar: {}, image_url: null, stock: null, is_active: true, is_featured: false, items: [] })}><Plus size={18} />Create bundle</button>}>
       <Rows q={{ ...q, refetch: () => void q.refetch() }} empty="No bundles yet. Mix full size and travel size perfumes at one price." head={['Bundle', 'Contains', 'Price', 'Can sell', 'Shown as', '']}>
         {(list) => list.map((b) => (
           <tr key={b.id}><td><div className="flex items-center gap-3"><Picture src={b.image_url} alt="" size="thumb" className="size-14 shrink-0" /><span className="font-medium" dir="auto">{b.name}</span></div></td>
@@ -40,7 +40,7 @@ export default function Bundles() {
       </Rows>
       <FormDialog title={d?.id ? 'Edit bundle' : 'Create bundle'} open={Boolean(d)} onClose={() => setD(null)} onSave={submit} busy={save.isPending}>
         {d && <>
-          {part([{ name: 'name', label: 'Name', required: true, wide: true }, { name: 'description', label: 'Description', type: 'area' }, { name: 'image_url', label: 'Bundle picture', type: 'image', folder: 'bundles', hint: 'Without one, the store shows the perfumes side by side.' }])}
+          {part([{ name: 'name', label: 'Name', required: true, ar: true }, { name: 'description', label: 'Description', type: 'area', ar: true }, { name: 'image_url', label: 'Bundle picture', type: 'image', folder: 'bundles', hint: 'Without one, the store shows the perfumes side by side.' }])}
           <fieldset className="border border-line bg-white p-5"><legend className="px-2 font-display text-xl text-wine">Perfumes in this bundle</legend>
             <ul className="divide-y divide-line">{d.items.map((i) => { const p = of(i.product_id); return p && (
               <li key={i.product_id} className="flex flex-wrap items-center gap-3 py-3"><Picture src={p.images[0]} alt="" size="thumb" className="size-12 shrink-0" /><div className="min-w-32 flex-1"><p dir="auto">{p.name}</p><p className="num text-sm text-soft">{sizeLabel(p.category, p.size_ml)}, {money(p.price)}, {p.stock} in stock</p></div>
